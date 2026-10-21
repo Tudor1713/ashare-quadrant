@@ -1,0 +1,84 @@
+{
+  "name": "ashare-quadrant",
+  "productName": "A-Share Quadrant",
+  "version": "1.0.0",
+  "description": "A 股四板块复盘桌面软件：大势 · 择时 · 选股 · 自选。GitHub 发布新版时，软件里会提示更新。",
+  "author": "Tudor1713",
+  "license": "MIT",
+  "homepage": "https://github.com/Tudor1713/ashare-quadrant",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tudor1713/ashare-quadrant.git"
+  },
+  "private": true,
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.cjs\"",
+    "smoke": "electron . --smoke-test",
+    "sync-html": "node scripts/sync-html.mjs",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "release": "node scripts/release.mjs"
+  },
+  "devDependencies": {
+    "electron": "44.6.0",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "io.github.tudor1713.asharequadrant",
+    "productName": "A-Share Quadrant",
+    "copyright": "Copyright © 2026 Tudor1713",
+    "icon": "assets/icon.png",
+    "files": [
+      "src/**",
+      "app/**",
+      "assets/**",
+      "release-source.json",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "AShareQuadrant-Setup-${version}-x64.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "A-Share Quadrant",
+      "uninstallDisplayName": "A-Share Quadrant"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.finance",
+      "artifactName": "AShareQuadrant-${version}-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "A-Share Quadrant ${version}"
+    },
+    "publish": null
+  }
+}

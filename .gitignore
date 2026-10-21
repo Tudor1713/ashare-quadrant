@@ -1,0 +1,7 @@
+node_modules/
+dist/
+out/
+*.log
+.smoke/
+.DS_Store
+Thumbs.db
