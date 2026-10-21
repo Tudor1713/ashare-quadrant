@@ -28,10 +28,11 @@ async function readLimited(response, limit) {
   return Buffer.concat(parts).toString('utf8');
 }
 
-async function trustedFetch(url, { fetcher = fetch, timeoutMs = 30000 } = {}) {
+// signal：调用方自己管超时（下载安装包按「多久没收到数据」算，不按总时长——慢网 100 多 MB 要半小时以上）
+async function trustedFetch(url, { fetcher = fetch, timeoutMs = 30000, signal = null } = {}) {
   let next = url;
   for (let i = 0; i < 6; i++) {
-    const response = await fetcher(next, { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': UA, Accept: 'application/octet-stream' } });
+    const response = await fetcher(next, { redirect: 'manual', signal: signal || AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': UA, Accept: 'application/octet-stream' } });
     if (![301, 302, 303, 307, 308].includes(response.status)) return response;
     const target = new URL(response.headers.get('location'), next);
     if (target.protocol !== 'https:' || target.username || target.password || target.port || !TRUSTED_HOSTS.includes(target.hostname)) throw new Error('不可信的下载重定向');
@@ -41,7 +42,7 @@ async function trustedFetch(url, { fetcher = fetch, timeoutMs = 30000 } = {}) {
   throw new Error('下载重定向过多');
 }
 
-async function downloadVerified(release, { repo, directory, fetcher = fetch, onProgress = () => {} }) {
+async function downloadVerified(release, { repo, directory, fetcher = fetch, onProgress = () => {}, stallMs = 60000 }) {
   const asset = release && release.asset, checksum = release && release.checksum;
   if (!release || !release.downloadable || !asset || !checksum || !isAssetName(asset.name) || !isReleaseUrl(asset.url, repo) || !isReleaseUrl(checksum.url, repo)) {
     throw new Error('无效或不可信的安装包地址');
@@ -52,8 +53,13 @@ async function downloadVerified(release, { repo, directory, fetcher = fetch, onP
   await fs.mkdir(directory, { recursive: true });
   const target = path.join(directory, asset.name), partial = target + '.partial';
   let handle;
+  /* 断流看门狗：连接 / 每收到一块数据都重新计时，stallMs 内一个字节都没来才放弃（不限总时长） */
+  const ctl = new AbortController();
+  let watchdog = null;
+  const kick = () => { clearTimeout(watchdog); watchdog = setTimeout(() => ctl.abort(new Error('下载中断：' + Math.round(stallMs / 1000) + ' 秒没有收到数据')), stallMs); };
   try {
-    const response = await trustedFetch(asset.url, { fetcher, timeoutMs: 15 * 60 * 1000 });
+    kick();
+    const response = await trustedFetch(asset.url, { fetcher, signal: ctl.signal });
     if (!response.ok) throw new Error('下载失败 HTTP ' + response.status);
     if (Number(response.headers.get('content-length')) > MAX_ASSET) throw new Error('安装包过大');
     if (!response.body) throw new Error('安装包内容为空');
@@ -65,6 +71,7 @@ async function downloadVerified(release, { repo, directory, fetcher = fetch, onP
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        kick();
         size += value.length;
         if (size > MAX_ASSET) throw new Error('安装包过大');
         hash.update(value);
@@ -73,6 +80,7 @@ async function downloadVerified(release, { repo, directory, fetcher = fetch, onP
         if (pct !== last) { last = pct; onProgress(pct); }
       }
     } finally { reader.releaseLock(); }
+    clearTimeout(watchdog);
     await handle.close();
     handle = null;
     if (!size || hash.digest('hex') !== expected || (asset.size && asset.size !== size)) throw new Error('安装包校验失败，请重新下载');
@@ -81,6 +89,7 @@ async function downloadVerified(release, { repo, directory, fetcher = fetch, onP
     onProgress(100);
     return { path: target, sha256: expected };
   } catch (error) {
+    clearTimeout(watchdog);
     if (handle) await handle.close();
     await fs.unlink(partial).catch(() => {});
     throw error;

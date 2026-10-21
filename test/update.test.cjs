@@ -93,6 +93,38 @@ test('更新服务：启动必查、定时按间隔、同一版本只通知一�
   assert.equal(saved[saved.length - 1].autoCheck, false);
 });
 
+test('下载：慢但不断流的不超时，断流的才放弃（10-21 实测 55KB/s 下 15 分钟总超时会卡死在 40%）', async () => {
+  const name = 'AShareQuadrant-Setup-1.2.0-x64.exe';
+  const parts = Array.from({ length: 12 }, (_, i) => Buffer.from('part' + i + ';'));
+  const body = Buffer.concat(parts);
+  const sha = crypto.createHash('sha256').update(body).digest('hex');
+  const r = core.parseRelease(release({ assets: [
+    { name, size: body.length, browser_download_url: dl(name) },
+    { name: 'SHA256SUMS.txt', size: 100, browser_download_url: dl('SHA256SUMS.txt') },
+  ] }), '1.0.0', REPO, 'win32', 'x64');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aq-slow-'));
+  const make = (stallAfter) => async (url, opts) => {
+    if (url.endsWith('SHA256SUMS.txt')) return new Response(`${sha}  ${name}\n`, { status: 200 });
+    let i = 0, timer = null;
+    const stream = new ReadableStream({
+      start(c) { opts.signal.addEventListener('abort', () => { clearTimeout(timer); c.error(opts.signal.reason); }); },
+      pull(c) {
+        return new Promise((res) => {
+          if (stallAfter !== undefined && i >= stallAfter) return;          // 断流：再也不给数据
+          timer = setTimeout(() => { if (i < parts.length) c.enqueue(parts[i++]); else c.close(); res(); }, 40);
+        });
+      },
+    });
+    return new Response(stream, { status: 200 });
+  };
+  // 12 块 × 40ms ≈ 0.5 秒，比 stallMs（150ms）长得多，但一直有数据进来 → 成功
+  const ok = await downloadVerified(r, { repo: REPO, directory: dir, fetcher: make(), stallMs: 150 });
+  assert.equal(fs.readFileSync(ok.path).toString(), body.toString());
+  // 给 3 块以后不动了 → 150ms 后放弃，报「中断」，不留半截文件
+  await assert.rejects(downloadVerified(r, { repo: REPO, directory: dir, fetcher: make(3), stallMs: 150 }), /中断/);
+  assert.equal(fs.existsSync(path.join(dir, name + '.partial')), false);
+});
+
 test('下载：校验和对上才落盘，对不上删掉', async () => {
   const body = Buffer.from('fake installer bytes');
   const sha = crypto.createHash('sha256').update(body).digest('hex');

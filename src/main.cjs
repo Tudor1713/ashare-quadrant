@@ -144,7 +144,7 @@ function setupIpc() {
         updater.update({ status: 'downloaded', progress: 100, message: '安装包已下载，并通过了 SHA-256 校验。' });
       } catch (error) {
         downloaded = null;
-        updater.update({ status: 'download-error', message: /校验|不可信|过大|HTTP/.test(error.message) ? error.message : '下载失败，请检查网络后重试。' });
+        updater.update({ status: 'download-error', message: /校验|不可信|过大|HTTP|中断/.test(error.message) ? error.message : '下载失败，请检查网络后重试。' });
       } finally {
         downloadPromise = null;
       }
