@@ -73,7 +73,7 @@ function openExternalSafe(url) {
 async function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 940, minWidth: 1040, minHeight: 660, backgroundColor: '#f2ece0', title: APP_NAME, icon, show: false,
-    webPreferences: {
+    webPreferences: { backgroundThrottling: !SMOKE,
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true,
       allowRunningInsecureContent: false, webviewTag: false, spellcheck: false,
@@ -91,8 +91,9 @@ async function createWindow() {
     const t = String(title || '').replace(/\s*·\s*复盘$/, '').trim();
     win.setTitle(t && t !== '复盘' ? t + ' — ' + APP_NAME : APP_NAME);
   });
-  win.once('ready-to-show', () => win.show());
+  if (!SMOKE) win.once('ready-to-show', () => win.show());
   win.on('closed', () => { win = null; });
+  if (SMOKE) session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (_request, done) => done({ cancel: true }));
   await win.loadFile(html);
 }
 
@@ -254,7 +255,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     updater.on('state', sendState);
     updater.on('notify', (latest) => {
-      if (!Notification.isSupported()) return;
+      if (SMOKE || !Notification.isSupported()) return;
       const n = new Notification({ title: `${APP_NAME} 有新版本`, body: `${latest.version} 已发布，点开查看更新说明。`, icon });
       n.on('click', showUpdates);
       n.show();

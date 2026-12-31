@@ -60,6 +60,7 @@ async function downloadVerified(release, { repo, directory, fetcher = fetch, onP
   try {
     kick();
     const response = await trustedFetch(asset.url, { fetcher, signal: ctl.signal });
+    kick();
     if (!response.ok) throw new Error('下载失败 HTTP ' + response.status);
     if (Number(response.headers.get('content-length')) > MAX_ASSET) throw new Error('安装包过大');
     if (!response.body) throw new Error('安装包内容为空');
@@ -71,7 +72,7 @@ async function downloadVerified(release, { repo, directory, fetcher = fetch, onP
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        kick();
+        if (value.length) kick();
         size += value.length;
         if (size > MAX_ASSET) throw new Error('安装包过大');
         hash.update(value);

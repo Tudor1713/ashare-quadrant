@@ -1,7 +1,7 @@
 {
   "name": "ashare-quadrant",
   "productName": "A-Share Quadrant",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A 股四板块复盘桌面软件：大势 · 择时 · 选股 · 自选。GitHub 发布新版时，软件里会提示更新。",
   "author": "Tudor1713",
   "license": "MIT",
